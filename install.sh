@@ -40,10 +40,15 @@ Options:
                           checksums.txt, and exit — use this when bumping the pin
   --no-verify             skip checksum verification (needed for "latest")
   --skip-kvm-group        do not offer to add $USER to the kvm group
+  --systemd               also install and enable the optional systemd user unit
+                          that runs the sandboxd daemon (default: SYSTEMD_UNIT in
+                          sbx.conf, which ships as "no")
+  --no-systemd            do not install the systemd user unit
   -h, --help              show this help
 
 Examples:
   ./install.sh                                  # install the pinned version
+  ./install.sh --systemd                        # ... and run the daemon via systemd
   ./install.sh --version 0.43.0 --no-verify     # one-off, unpinned
   SBX_VERSION=0.43.0 ./install.sh --record-checksum && ./install.sh
 EOF
@@ -61,6 +66,8 @@ while [ $# -gt 0 ]; do
 		--record-checksum) RECORD_CHECKSUM=1; shift ;;
 		--no-verify) VERIFY=0; shift ;;
 		--skip-kvm-group) KVM_GROUP=0; shift ;;
+		--systemd) SYSTEMD_UNIT=yes; shift ;;
+		--no-systemd) SYSTEMD_UNIT=no; shift ;;
 		-h|--help) usage; exit 0 ;;
 		*) die "unknown option: $1 (try --help)" ;;
 	esac
@@ -84,6 +91,7 @@ if [ "$SBX_VERSION" = "latest" ]; then
 	info "  latest is v${SBX_VERSION}"
 fi
 
+SYSTEMD_UNIT_TEMPLATE="systemd/sbx-daemon.service.in"
 TARBALL="DockerSandboxes-linux-${ARCH}.tar.gz"
 URL="https://github.com/${SBX_REPO}/releases/download/v${SBX_VERSION}/${TARBALL}"
 ARCHIVE="${DIST_DIR}/sbx-${SBX_VERSION}-${ARCH}.tar.gz"
@@ -225,6 +233,34 @@ else
 	ok "added $USER to the kvm group"
 	warn "log out and back in, or run 'newgrp kvm', for it to take effect"
 fi
+
+step "systemd user unit (optional)"
+case "$SYSTEMD_UNIT" in
+	yes|true|1)
+		[ -f "$REPO_DIR/$SYSTEMD_UNIT_TEMPLATE" ] || die "missing $SYSTEMD_UNIT_TEMPLATE"
+		command -v systemctl >/dev/null 2>&1 || die "systemctl not found, cannot install a systemd unit"
+		systemctl --user show-environment >/dev/null 2>&1 \
+			|| die "no systemd user session (is this a login session? try 'loginctl enable-linger $USER')"
+
+		mkdir -p "$(dirname "$SYSTEMD_UNIT_PATH")"
+		sed "s|@SBX_BIN@|${PREFIX}/bin/sbx|g" "$REPO_DIR/$SYSTEMD_UNIT_TEMPLATE" >"$SYSTEMD_UNIT_PATH"
+		ok "wrote $SYSTEMD_UNIT_PATH"
+
+		systemctl --user daemon-reload
+		# A daemon already started by hand holds the socket; let systemd own it.
+		systemctl --user enable --now "$SYSTEMD_UNIT_NAME"
+		ok "enabled and started $SYSTEMD_UNIT_NAME"
+		info ""
+		info "  systemctl --user status sbx-daemon      state"
+		info "  journalctl --user -u sbx-daemon -f      logs"
+		info "  sudo loginctl enable-linger $USER       keep it running while logged out"
+		;;
+	*)
+		info "  skipped — the sandboxd daemon is not managed by systemd"
+		info "  start it yourself with 'sbx daemon start' (it runs in the foreground),"
+		info "  or re-run: ./install.sh --systemd"
+		;;
+esac
 
 step "Done"
 "${PREFIX}/bin/sbx" version || true

@@ -38,6 +38,7 @@ load_config() {
 	local env_prefix="${PREFIX:-}"
 	local env_dist="${DIST_DIR:-}"
 	local env_repo="${SBX_REPO:-}"
+	local env_systemd="${SYSTEMD_UNIT:-}"
 
 	# shellcheck source=sbx.conf
 	[ -f "$REPO_DIR/sbx.conf" ] && . "$REPO_DIR/sbx.conf"
@@ -46,11 +47,16 @@ load_config() {
 	[ -n "$env_prefix" ]  && PREFIX="$env_prefix"
 	[ -n "$env_dist" ]    && DIST_DIR="$env_dist"
 	[ -n "$env_repo" ]    && SBX_REPO="$env_repo"
+	[ -n "$env_systemd" ] && SYSTEMD_UNIT="$env_systemd"
 
 	SBX_VERSION="${SBX_VERSION:-latest}"
 	PREFIX="${PREFIX:-/usr/local}"
 	DIST_DIR="${DIST_DIR:-dist}"
 	SBX_REPO="${SBX_REPO:-docker/sbx-releases}"
+	SYSTEMD_UNIT="${SYSTEMD_UNIT:-no}"
+
+	SYSTEMD_UNIT_NAME="sbx-daemon.service"
+	SYSTEMD_UNIT_PATH="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/${SYSTEMD_UNIT_NAME}"
 
 	# Make DIST_DIR absolute so callers may cd freely.
 	case "$DIST_DIR" in
@@ -184,6 +190,14 @@ run_checks() {
 		ok "already installed: $(sbx version 2>&1 | head -1) at $(command -v sbx)"
 	else
 		info "  sbx is not installed yet (configured pin: ${SBX_VERSION})"
+	fi
+
+	if [ -f "$SYSTEMD_UNIT_PATH" ]; then
+		local state
+		state="$(systemctl --user is-active "$SYSTEMD_UNIT_NAME" 2>/dev/null || true)"
+		ok "systemd user unit installed (${state:-unknown})"
+	else
+		info "  no systemd user unit (optional; enable with SYSTEMD_UNIT=yes or ./install.sh --systemd)"
 	fi
 
 	printf '\n'

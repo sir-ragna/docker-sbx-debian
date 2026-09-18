@@ -1,0 +1,34 @@
+# Docker Sandboxes daemon, as a systemd user service.
+#
+# "sbx daemon start" runs in the foreground and upstream ships no unit, so this
+# project renders one: install.sh substitutes @SBX_BIN@ and writes the result to
+# ~/.config/systemd/user/sbx-daemon.service.
+#
+# Manage it with:
+#   systemctl --user status sbx-daemon
+#   systemctl --user restart sbx-daemon
+#   journalctl --user -u sbx-daemon -f
+#
+# This is a user unit, so it stops when your session ends. To keep sandboxes
+# running while you are logged out:  sudo loginctl enable-linger $USER
+
+[Unit]
+Description=Docker Sandboxes daemon (sandboxd)
+Documentation=https://docs.docker.com/ai/sandboxes/
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=@SBX_BIN@ daemon start
+Restart=on-failure
+RestartSec=2s
+
+# sandboxd boots KVM microVMs: it needs /dev/kvm, user namespaces and mount
+# propagation, so deliberately no systemd hardening directives here. Confining
+# it would break the very isolation it is providing.
+
+# Give in-flight microVMs a chance to shut down cleanly.
+TimeoutStopSec=30s
+
+[Install]
+WantedBy=default.target

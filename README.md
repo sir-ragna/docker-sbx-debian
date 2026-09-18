@@ -51,6 +51,7 @@ Run `./check.sh` to have all of that verified for you.
 Then:
 
 ```bash
+sbx daemon start    # the daemon must be running — see below
 sbx diagnose        # upstream's own installation health check
 sbx login           # sign in to Docker
 sbx create          # start a sandbox
@@ -58,6 +59,39 @@ sbx create          # start a sandbox
 
 `install.sh` calls `sudo` for the steps that need root, so run it as your normal user — not
 under `sudo`, which would misidentify `$USER` and leave root-owned files in `~/.docker`.
+
+## Running the daemon
+
+`sbx` needs its `sandboxd` daemon running, or every command fails with
+`Daemon — not reachable`. Upstream's `sbx daemon start` runs in the **foreground** and ships
+no service unit, so you either keep a terminal open for it or let systemd do it.
+
+This project carries an **optional** systemd *user* unit, off by default:
+
+```bash
+./install.sh --systemd        # or set SYSTEMD_UNIT=yes in sbx.conf
+```
+
+That renders `systemd/sbx-daemon.service.in` into
+`~/.config/systemd/user/sbx-daemon.service` (substituting the real `sbx` path) and enables it:
+
+```bash
+systemctl --user status sbx-daemon
+journalctl --user -u sbx-daemon -f
+```
+
+The unit carries no hardening directives on purpose — `sandboxd` needs `/dev/kvm`, user
+namespaces and mount propagation, and confining it would break the isolation it exists to
+provide.
+
+Being a *user* unit, it stops when your session ends. To keep sandboxes alive while you are
+logged out:
+
+```bash
+sudo loginctl enable-linger $USER
+```
+
+`uninstall.sh` disables and removes the unit if it is there.
 
 ## Configuration
 
@@ -69,6 +103,7 @@ The version pin is data, not code. Settings resolve as **`sbx.conf` < environmen
 | Prefix | `PREFIX` | `--prefix DIR` | install location (`/usr/local` by default) |
 | Cache | `DIST_DIR` | — | where tarballs are downloaded and unpacked |
 | Source | `SBX_REPO` | — | GitHub repo publishing the releases |
+| systemd unit | `SYSTEMD_UNIT` | `--systemd` / `--no-systemd` | install the optional user unit (default `no`) |
 
 `checksums.txt` holds the integrity pins, one `version arch sha256` row per line. `install.sh`
 refuses to install a version with no row unless you pass `--no-verify`.
@@ -86,7 +121,8 @@ The new row lands in git as a one-line diff you can review. Several versions coe
 
 ### Other flags
 
-`install.sh`: `--check-only` (dry run), `--no-verify`, `--skip-kvm-group`, `--help`.
+`install.sh`: `--check-only` (dry run), `--no-verify`, `--skip-kvm-group`, `--systemd`,
+`--no-systemd`, `--help`.
 `uninstall.sh`: `--purge` (also delete `~/.docker/sbx`), `--yes`, `--prefix DIR`, `--help`.
 
 ## `/dev/kvm` access
@@ -100,6 +136,8 @@ group, which takes effect at your next login (or `newgrp kvm`). Skip it with
 
 - **Debian is not a platform Docker tests for Sandboxes.** The tarball is distribution
   agnostic and every declared dependency exists in Debian 13, but breakage is yours to fix.
+- **Sandbox state lands in `~/.local/state/sandboxes`**, so microVM images consume `/home`
+  rather than a possibly small root filesystem.
 - **A pin gets no automatic updates.** `sbx login` talks to Docker's backend, so a server-side
   minimum-version bump is the likeliest way a pin eventually stops working. If `login` starts
   rejecting the client, that is the signal to bump.

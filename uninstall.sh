@@ -24,6 +24,8 @@ Options:
   -y, --yes      do not ask for confirmation
   -h, --help     show this help
 
+The optional systemd user unit is disabled and removed if present.
+
 Group membership is left alone. To drop it:  sudo gpasswd -d \$USER kvm
 EOF
 }
@@ -46,6 +48,15 @@ step "Removing Docker Sandboxes from ${PREFIX}"
 if [ "$ASSUME_YES" -eq 0 ]; then
 	read -r -p "Remove sbx from ${PREFIX}? [y/N] " reply
 	case "$reply" in y|Y|yes|YES) ;; *) info "Aborted."; exit 0 ;; esac
+fi
+
+# Stop the daemon before removing its binary. The systemd unit is optional, so
+# this is a no-op when it was never installed.
+if [ -f "$SYSTEMD_UNIT_PATH" ]; then
+	systemctl --user disable --now "$SYSTEMD_UNIT_NAME" 2>/dev/null || true
+	rm -f "$SYSTEMD_UNIT_PATH"
+	systemctl --user daemon-reload 2>/dev/null || true
+	ok "removed $SYSTEMD_UNIT_PATH"
 fi
 
 # Running sandboxes hold microVMs and mounts; let sbx tear them down itself
