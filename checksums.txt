@@ -1,0 +1,7 @@
+# sha256 checksums of the DockerSandboxes-linux-<arch>.tar.gz release assets.
+#
+# Format: <version> <arch> <sha256>
+#
+# Add a row when pinning a new version. "./install.sh --record-checksum"
+# downloads the configured version and appends the correct row for you.
+0.35.0	amd64	146daaebd948f2bbb8e46c31c139b79531c9a780f94f915a0fc4cac2ebcfb05b
