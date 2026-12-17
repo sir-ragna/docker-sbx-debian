@@ -5,3 +5,4 @@
 # Add a row when pinning a new version. "./install.sh --record-checksum"
 # downloads the configured version and appends the correct row for you.
 0.35.0	amd64	146daaebd948f2bbb8e46c31c139b79531c9a780f94f915a0fc4cac2ebcfb05b
+0.57.0	amd64	115ff8ba8d12d5fab74e82191ca21219acb34f203674c11f6eef71ed745c6089
